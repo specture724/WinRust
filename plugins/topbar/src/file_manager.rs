@@ -3,7 +3,13 @@
 use super::*;
 use i18n::files::{Target, windows_explorer};
 
-pub(super) const NAME: &str = "Rust Explorer";
+fn arke_path(installed: Option<&std::path::Path>) -> Option<&std::path::Path> {
+    installed.filter(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("arke.exe")))
+}
+
+pub(super) fn name() -> &'static str {
+    if arke_path(replacement().as_deref()).is_some() { "Arke" } else { "Rust Explorer" }
+}
 pub(super) const UNPINNED: &str = "winrust:file-manager|";
 const EXPLORER_AUMID: &str = "microsoft.windows.explorer";
 
@@ -63,10 +69,19 @@ pub(super) unsafe fn target(path: &str, installed: &std::path::Path) -> Option<T
     Target::directory(&expand_env(path))
 }
 
-pub(super) unsafe fn window(w: HWND, exe: &str) -> bool {
-    if !std::path::Path::new(exe).file_name().is_some_and(|name| name.eq_ignore_ascii_case("rust-explorer.exe")) {
-        return false;
+fn manager_exe(installed: Option<&std::path::Path>, exe: &std::path::Path) -> bool {
+    match arke_path(installed) {
+        Some(arke) => arke.as_os_str().eq_ignore_ascii_case(exe.as_os_str()),
+        None => exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("rust-explorer.exe")),
     }
+}
+
+pub(super) unsafe fn window(w: HWND, exe: &str) -> bool {
+    let path = std::path::Path::new(exe);
+    let manager = INSTALLED.read().unwrap_or_else(|e| e.into_inner());
+    if !manager_exe(manager.as_deref(), path) { return false; }
+    if arke_path(manager.as_deref()).is_some() { return true; }
+    drop(manager);
     let mut class = [0; 32];
     let n = GetClassNameW(w, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
     String::from_utf16_lossy(&class[..n]) == "RustExplorer"
@@ -75,6 +90,17 @@ pub(super) unsafe fn window(w: HWND, exe: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arke_manager_requires_the_configured_executable() {
+        let installed = std::path::Path::new(r"E:\Apps\Arke.exe");
+        let rust = std::path::Path::new(r"C:\rust-explorer.exe");
+        assert!(manager_exe(Some(installed), std::path::Path::new(r"e:\apps\arke.exe")));
+        assert!(!manager_exe(Some(installed), std::path::Path::new(r"D:\Other\arke.exe")));
+        assert!(!manager_exe(Some(installed), rust));
+        assert!(!manager_exe(Some(rust), installed));
+        assert!(manager_exe(Some(rust), rust));
+    }
 
     unsafe fn shortcut(dir: &std::path::Path, name: &str, target: &str, args: &str) -> PathBuf {
         let file = dir.join(name);
