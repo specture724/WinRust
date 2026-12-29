@@ -32,17 +32,26 @@ impl Target {
         Self::directory(args)
     }
 
-    pub fn launch(&self, executable: &Path, new_window: bool) -> bool {
+    fn arguments(&self, executable: &Path, new_window: bool) -> Vec<&str> {
         let mut args = match self {
             Self::Default => vec![],
             Self::Directory(path) => vec![path.as_str()],
+            Self::Select(path) if is_arke(executable) => vec![path.as_str()],
             Self::Select(path) => vec!["--select", path.as_str()],
         };
         if new_window {
             args.push("--new-window");
         }
-        crate::launch::executable_args(executable, &args)
+        args
     }
+
+    pub fn launch(&self, executable: &Path, new_window: bool) -> bool {
+        crate::launch::executable_args(executable, &self.arguments(executable, new_window))
+    }
+}
+
+pub(crate) fn is_arke(path: &Path) -> bool {
+    path.is_absolute() && path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("arke.exe"))
 }
 
 pub fn windows_explorer(exe: &str) -> bool {
@@ -138,6 +147,18 @@ pub fn add_to_recent(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arke_accepts_paths_without_explorer_switches() {
+        let exe = Path::new(r"D:\Apps\Arke.EXE");
+        let path = r"C:\Program Files\example.txt";
+        let selection = Target::Select(path.into());
+        assert_eq!(selection.arguments(exe, false), [path]);
+        assert_eq!(selection.arguments(Path::new(r"C:\rust-explorer.exe"), false), ["--select", path]);
+        assert_eq!(Target::Default.arguments(exe, true), ["--new-window"]);
+        assert_eq!(Target::Directory(r"D:\项目".into()).arguments(exe, false), [r"D:\项目"]);
+        assert!(!is_arke(Path::new("arke.exe")));
+    }
 
     #[test]
     fn a_real_file_and_directory_are_supported_but_namespaces_stay_in_windows() {

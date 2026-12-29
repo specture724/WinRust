@@ -125,7 +125,7 @@ pub fn arke() -> Option<PathBuf> {
     if !ARKE_DESKTOP { return None; }
     let file = PathBuf::from(std::env::var_os("APPDATA")?).join(r"rust-explorer\folder-program.txt");
     let exe = PathBuf::from(std::fs::read_to_string(file).ok()?.trim().trim_matches('"'));
-    (exe.is_absolute() && exe.file_name()?.eq_ignore_ascii_case("arke.exe") && exe.is_file()).then_some(exe)
+    (files::is_arke(&exe) && exe.is_file()).then_some(exe)
 }
 
 /// The installed rust-explorer.
@@ -163,7 +163,7 @@ pub fn is_this_pc_address(address: &str) -> bool {
 /// Open the supported This PC address in the active replacement; leave other addresses alone.
 pub fn open_this_pc(address: &str) -> bool {
     is_this_pc_address(address) && replacement_file_manager().is_some_and(|exe| {
-        if exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("arke.exe")) {
+        if files::is_arke(&exe) {
             launch::executable_args(&exe, &[])
         } else { launch::executable_args(&exe, &[THIS_PC]) }
     })

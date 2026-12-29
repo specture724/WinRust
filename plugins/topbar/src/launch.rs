@@ -172,6 +172,9 @@ pub(crate) fn files_shortcut_replacement(replacement: Option<PathBuf>, has_custo
 /// Opens the file manager for Win+E and `APPCOMMAND_LAUNCH_APP1`: honors `rust-explorer`'s custom start folder
 /// when configured, otherwise keeps Windows' traditional This PC target.
 pub(crate) unsafe fn open_files_shortcut() {
+    if let Some(exe) = i18n::arke() {
+        return open_file_manager(&exe, false);
+    }
     let custom = std::env::var_os("APPDATA")
         .filter(|v| !v.is_empty())
         .map(|a| PathBuf::from(a).join(r"rust-explorer\start-dir.txt"))
