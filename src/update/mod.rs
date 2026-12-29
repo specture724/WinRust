@@ -33,6 +33,8 @@ mod settings;
 mod release_targets;
 mod stage2;
 mod watch;
+#[cfg(debug_assertions)]
+pub(crate) use watch::metered;
 
 use apply::*;
 use locks::*;
