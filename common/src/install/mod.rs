@@ -134,6 +134,7 @@ pub const fn autoupdate_enabled_for(releases_fit_cpu: bool, reg_value: Option<u3
 
 /// Whether automatic updates are enabled (`HKLM\...\Uninstall\WinRust\AutoUpdate != 0`) and official releases match this CPU.
 pub fn autoupdate_enabled() -> bool {
+    if crate::ARKE_DESKTOP { return false; }
     autoupdate_enabled_for(RELEASES_FIT_CPU, crate::reg::get_dword(ARP_KEY, "AutoUpdate"))
 }
 

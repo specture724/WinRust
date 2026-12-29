@@ -119,6 +119,15 @@ pub fn wlan_api() -> bool {
     *OK.get_or_init(|| !load_system_dll("wlanapi.dll").is_null()) // stays loaded for the delay-load stubs
 }
 
+pub const ARKE_DESKTOP: bool = option_env!("WINRUST_ARKE_DESKTOP").is_some();
+
+pub fn arke() -> Option<PathBuf> {
+    if !ARKE_DESKTOP { return None; }
+    let file = PathBuf::from(std::env::var_os("APPDATA")?).join(r"rust-explorer\folder-program.txt");
+    let exe = PathBuf::from(std::fs::read_to_string(file).ok()?.trim().trim_matches('"'));
+    (exe.is_absolute() && exe.file_name()?.eq_ignore_ascii_case("arke.exe") && exe.is_file()).then_some(exe)
+}
+
 /// The installed rust-explorer.
 pub fn file_manager() -> Option<PathBuf> {
     Some(PathBuf::from(launch::program_files_dir()).join(r"rust-explorer\rust-explorer.exe")).filter(|p| p.is_file())
@@ -126,12 +135,16 @@ pub fn file_manager() -> Option<PathBuf> {
 
 /// Redirect Windows Explorer entry points only while the replacement is enabled.
 pub fn replacement_file_manager() -> Option<PathBuf> {
-    (reg::get_dword(r"HKCU\Software\rs-shell", "ReplaceExplorer") == Some(1)).then(file_manager).flatten()
+    (reg::get_dword(r"HKCU\Software\rs-shell", "ReplaceExplorer") == Some(1)).then(|| arke().or_else(file_manager)).flatten()
 }
 
 /// "Show in folder": opens `path`'s folder with the file selected in the installed rust-explorer, else in Windows Explorer.
 pub fn reveal(path: &str) {
     if path.trim().is_empty() {
+        return;
+    }
+    if let Some(exe) = arke() {
+        launch::executable_args(&exe, &[path]);
         return;
     }
     match file_manager() {
@@ -149,7 +162,11 @@ pub fn is_this_pc_address(address: &str) -> bool {
 
 /// Open the supported This PC address in the active replacement; leave other addresses alone.
 pub fn open_this_pc(address: &str) -> bool {
-    is_this_pc_address(address) && replacement_file_manager().is_some_and(|exe| launch::executable_args(&exe, &[THIS_PC]))
+    is_this_pc_address(address) && replacement_file_manager().is_some_and(|exe| {
+        if exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("arke.exe")) {
+            launch::executable_args(&exe, &[])
+        } else { launch::executable_args(&exe, &[THIS_PC]) }
+    })
 }
 
 pub const RECYCLE_BIN: &str = "shell:RecycleBinFolder";
@@ -162,7 +179,7 @@ pub fn is_recycle_bin_address(address: &str) -> bool {
 /// Open the Recycle Bin in the active replacement, which has a window of its own for it. Handed to explorer.exe the
 /// address opens Windows Explorer's bin instead, and leaves an Explorer process behind on every click.
 pub fn open_recycle_bin(address: &str) -> bool {
-    is_recycle_bin_address(address) && replacement_file_manager().is_some_and(|exe| launch::executable_args(&exe, &[RECYCLE_BIN]))
+    is_recycle_bin_address(address) && replacement_file_manager().and_then(|_| file_manager()).is_some_and(|exe| launch::executable_args(&exe, &[RECYCLE_BIN]))
 }
 
 /// The Windows build number (19045 = Windows 10 22H2, 22000 and up = Windows 11), read once. 0 if the registry will not say.

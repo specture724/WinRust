@@ -150,7 +150,8 @@ pub(crate) fn rx_install() -> Result<(), String> {
         // folders and drives opened by other programs, the desktop, Win+R: rust-explorer. DelegateExecute is emptied on purpose:
         // while it is set, Windows ignores the command and uses Explorer's built-in handler.
         // Another file manager's verbs (Directory Opus, Total Commander) are exported first, once, and imported back on uninstall.
-        for (i, k) in RX_FOLDERS.iter().enumerate() {
+        let bindings = if i18n::ARKE_DESKTOP { &[][..] } else { &RX_FOLDERS[..] };
+        for (i, k) in bindings.iter().enumerate() {
             let bak = rx_folders_bak(i);
             let exists = bak.try_exists().map_err(|e| format!("{}: {e}", bak.display()))?;
             if exists || (folder_verb_exists(sid, k)? && !our_folder_binding(sid, k)?) {
@@ -170,7 +171,7 @@ pub(crate) fn rx_install() -> Result<(), String> {
         if !winrust_common::reg::set_text(RX_STATE, RX_USER_SID, sid) {
             return Err(tf!(r"{RX_STATE}\{RX_USER_SID}: не удалось сохранить SID пользователя", r"{RX_STATE}\{RX_USER_SID}: could not save the user SID", ar: "{RX_STATE}\\{RX_USER_SID}: تعذر حفظ SID للمستخدم", ja: r"{RX_STATE}\{RX_USER_SID}: ユーザー SID を保存できませんでした", pt: r"{RX_STATE}\{RX_USER_SID}: não foi possível salvar o SID do usuário", zh: r"{RX_STATE}\{RX_USER_SID}：无法保存用户 SID", es: r"{RX_STATE}\{RX_USER_SID}: no se pudo guardar el SID del usuario", de: r"{RX_STATE}\{RX_USER_SID}: Benutzer-SID konnte nicht gespeichert werden", fr: "{RX_STATE}\\{RX_USER_SID}\u{00a0}: impossible d’enregistrer le SID utilisateur", tr: r"{RX_STATE}\{RX_USER_SID}: kullanıcı SID değeri kaydedilemedi", tw: r"{RX_STATE}\{RX_USER_SID}：無法儲存使用者 SID", uk: r"{RX_STATE}\{RX_USER_SID}: не вдалося зберегти SID користувача", cs: r"{RX_STATE}\{RX_USER_SID}: nepodařilo se uložit SID uživatele", ko: r"{RX_STATE}\{RX_USER_SID}: 사용자 SID를 저장하지 못했습니다", pl: r"{RX_STATE}\{RX_USER_SID}: nie udało się zapisać SID użytkownika"));
         }
-        for k in RX_FOLDERS {
+        for &k in bindings {
             let key = i18n::reg::for_user(k, sid);
             let c = format!(r"{key}\command");
             reg_add_str(&c, "", &format!("\"{}\" \"%1\"", fm.display()))?;
@@ -198,7 +199,7 @@ pub(crate) fn rx_install() -> Result<(), String> {
         }
         give_back_services();
         if first_setup {
-            apply_service_trim();
+            if !i18n::ARKE_DESKTOP { apply_service_trim(); }
             remove_dword(RX_SETUP_PENDING)?;
         }
         // the bar's Start panel and the search list Start Menu shortcuts only: without one rust-explorer has no entry (and no icon) there

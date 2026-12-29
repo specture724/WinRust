@@ -1,0 +1,30 @@
+name: Arke desktop
+on:
+  push:
+    branches: [arke-desktop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      WINRUST_ARKE_DESKTOP: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            plugins/rust-search
+          cache-all-crates: true
+      - run: ./scripts/build-all.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Arke-desktop-x64
+          if-no-files-found: error
+          path: |
+            target/release/plugin-launcher.exe
+            target/release/winrust-picker.exe
+      - run: ./scripts/check.ps1
