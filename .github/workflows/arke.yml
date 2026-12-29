@@ -20,6 +20,7 @@ jobs:
             plugins/rust-search
           cache-all-crates: true
       - run: ./scripts/build-all.ps1
+      - run: Copy-Item scripts/arke-desktop.ps1 target/release/
       - uses: actions/upload-artifact@v4
         with:
           name: Arke-desktop-x64
@@ -27,4 +28,5 @@ jobs:
           path: |
             target/release/plugin-launcher.exe
             target/release/winrust-picker.exe
+            target/release/arke-desktop.ps1
       - run: ./scripts/check.ps1
