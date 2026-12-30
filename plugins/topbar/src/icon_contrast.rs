@@ -26,7 +26,7 @@ fn is_colored(p: u32) -> bool {
 // the coloured badge pixels themselves are kept untouched.
 fn adapt(pixels: &mut [u32], bg: u32, text: u32, allow_badge: bool) -> bool {
     let light = crate::system_theme::is_light_bg(bg);
-    let faint = |p: u32| {
+    let faint = |p: u32, light: bool| {
         let a = p >> 24;
         let (r, g, b) = ((p >> 16) & 255, (p >> 8) & 255, p & 255);
         if light { r.min(g).min(b) * 100 >= a * 81 } else { r.max(g).max(b) * 100 <= a * 24 }
@@ -47,7 +47,9 @@ fn adapt(pixels: &mut [u32], bg: u32, text: u32, allow_badge: bool) -> bool {
                 colored += 1;
             } else {
                 mono += 1;
-                if faint(p) { lost += 1; }
+                // 保留应用图标内部的明暗对比，避免改色后背景与图案融为一体。
+                if !allow_badge && faint(p, !light) { return false; }
+                if faint(p, light) { lost += 1; }
             }
         }
     }
@@ -56,7 +58,7 @@ fn adapt(pixels: &mut [u32], bg: u32, text: u32, allow_badge: bool) -> bool {
     }
     for p in pixels {
         let a = *p >> 24;
-        if a != 0 && !is_colored(*p) && faint(*p) {
+        if a != 0 && !is_colored(*p) && faint(*p, light) {
             let channel = |shift: u32| (((text >> shift) & 255) * a + 127) / 255;
             *p = (a << 24) | (channel(0) << 16) | (channel(8) << 8) | channel(16);
         }
@@ -128,6 +130,29 @@ pub(super) unsafe fn draw_tray(dc: HDC, x: i32, y: i32, icon: HICON, size: i32) 
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "requires the Orca desktop application"]
+    fn orca_keeps_its_original_icon() {
+        let exe = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join(r"Programs\orca\Orca.exe");
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
+            let mut token = 0;
+            let mut startup: GdiplusStartupInput = zeroed();
+            startup.GdiplusVersion = 1;
+            assert_eq!(GdiplusStartup(&mut token, &startup, null_mut()), 0);
+            let mut changed = Vec::new();
+            for size in [16, 20, 24, 28, 30, 32, 36, 40, 48, 64] {
+                let icon = Variant(item_icon(exe.to_str().unwrap(), size));
+                assert!(!icon.0.is_null());
+                if !variant(icon.0, size, 0x161616, 0xffffff, false).0.is_null() {
+                    changed.push(size);
+                }
+            }
+            windows_sys::Win32::Graphics::GdiPlus::GdiplusShutdown(token);
+            windows::Win32::System::Com::CoUninitialize();
+            assert!(changed.is_empty(), "recoloured at {changed:?} px");
+        }
+    }
+    #[test]
     fn glyphs_follow_contrast_and_keep_alpha() {
         let mut white = [0xffffffff, 0x80808080, 0, 0];
         assert!(adapt(&mut white, 0xffffff, 0x302010, false));
@@ -139,6 +164,13 @@ mod tests {
     }
     #[test]
     fn logos_and_tiles_are_preserved() {
+        for (bg, ink) in [(0x161616, 0xff000000u32), (0xffffff, 0xffffffff)] {
+            let mark = ink ^ 0xffffff;
+            let mut logo = [ink, ink, ink, ink, mark, 0, 0, 0];
+            let original = logo;
+            assert!(!adapt(&mut logo, bg, mark & 0xffffff, false));
+            assert_eq!(logo, original);
+        }
         for mut logo in [[0xff0088ff, 0xffffffff, 0, 0], [0xffffffff; 4], [0; 4]] {
             let before = logo;
             assert!(!adapt(&mut logo, 0xffffff, 0, false));
